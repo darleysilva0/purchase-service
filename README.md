@@ -4,7 +4,7 @@ A Spring Boot REST API for storing purchase transactions and retrieving them wit
 
 ## Tech Stack
 
-- Java 17
+- Java 17+
 - Spring Boot
 - Spring Data JPA
 - H2 in-memory database
@@ -95,8 +95,8 @@ mvn test
 
 ## Notes
 
-Exchange rate lookup uses the U.S. Treasury Reporting Rates of Exchange API.
+The currency conversion endpoint integrates with the U.S. Treasury Rates of Exchange API.
 
-When converting, the application uses the most recent exchange rate that is less than or equal to the purchase date, within the previous 6 months.
+In some local environments, HTTPS requests may fail due to JVM certificate validation (`PKIX path building failed`). This is an environment-specific SSL truststore issue rather than an application logic issue.
 
-During local development, outbound HTTPS requests to the Treasury API may fail depending on local Java truststore configuration (PKIX certificate validation). This is environment-specific and does not affect the application design.
+The conversion flow, exchange-rate selection rule, and error handling are implemented in the application. If SSL validation blocks execution locally, the application may not complete the external API call until the local Java truststore is properly configured.

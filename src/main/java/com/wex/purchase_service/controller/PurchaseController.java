@@ -1,8 +1,9 @@
 package com.wex.purchase_service.controller;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.Map;
+import java.util.Comparator;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.wex.purchase_service.client.TreasuryClient;
 import com.wex.purchase_service.client.TreasuryRate;
 import com.wex.purchase_service.domain.Purchase;
+import com.wex.purchase_service.dto.PurchaseConversionResponse;
 import com.wex.purchase_service.dto.PurchaseRequest;
 import com.wex.purchase_service.dto.PurchaseResponse;
 import com.wex.purchase_service.repository.PurchaseRepository;
@@ -60,9 +62,7 @@ public class PurchaseController {
 	public PurchaseResponse findById(@PathVariable UUID id) {
 		
 		Purchase purchase = purchaseRepository.findById(id)
-				.orElseThrow(() -> new ResponseStatusException(
-						HttpStatus.NOT_FOUND,
-						"Purchase not found"));
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found"));
 		
 		return new PurchaseResponse(
 				purchase.getId(),
@@ -73,41 +73,37 @@ public class PurchaseController {
 	}
 	
 	@GetMapping("/{id}/convert")
-	public Map<String, Object> convert(
-			@PathVariable UUID id,
-			@RequestParam String currency) {
+	public PurchaseConversionResponse convert(@PathVariable UUID id, @RequestParam String currency) {
 		
 		Purchase purchase = purchaseRepository.findById(id)
-				.orElseThrow(() -> new ResponseStatusException(
-						HttpStatus.NOT_FOUND,
-						"Purchase not found"));
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found"));
 		
 		LocalDate endDate = purchase.getTransactionDate();
 		LocalDate startDate = endDate.minusMonths(6);
 		
 		try {
-			TreasuryRate rate = treasuryClient.findRates(currency, startDate.toString(), endDate.toString())
-					.stream()
-					.findFirst()
-					.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "No exchange rate found"));
-			
-			return Map.of(
-					"id", purchase.getId(),
-			        "description", purchase.getDescription(),
-			        "transactionDate", purchase.getTransactionDate(),
-			        "originalAmountUsd", purchase.getPurchaseAmountUsd(),
-			        "exchangeRate", rate.exchange_rate(),
-			        "convertedAmount",
-			        purchase.getPurchaseAmountUsd()
-			                .multiply(rate.exchange_rate())
-			                .setScale(2, RoundingMode.HALF_UP)
-			);
-			
-		} catch (IllegalStateException ex) {
-			throw new ResponseStatusException(
-		            HttpStatus.SERVICE_UNAVAILABLE,
-		            ex.getMessage());
-		}
+	        TreasuryRate rate = treasuryClient.findRates(currency, startDate.toString(), endDate.toString())
+	                .stream().filter(r -> !r.record_date().isAfter(endDate))
+	                .max(Comparator.comparing(TreasuryRate::record_date))
+	                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"No exchange rate found"));
+
+	        BigDecimal converted = purchase.getPurchaseAmountUsd()
+	                .multiply(rate.exchange_rate())
+	                .setScale(2, RoundingMode.HALF_UP);
+
+	        return new PurchaseConversionResponse(
+	                purchase.getId(),
+	                purchase.getDescription(),
+	                purchase.getTransactionDate(),
+	                purchase.getPurchaseAmountUsd(),
+	                rate.exchange_rate(),
+	                converted
+	        );
+
+	    } catch (IllegalStateException ex) {
+	        throw new ResponseStatusException(
+	                HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+	    }
 		
 	}
 	

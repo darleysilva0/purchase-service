@@ -11,10 +11,7 @@ public class TreasuryClient {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
-    public List<TreasuryRate> findRates(
-            String currency,
-            String startDate,
-            String endDate) {
+    public List<TreasuryRate> findRates(String currency, String startDate, String endDate) {
 
         try {
 			String url =
@@ -26,14 +23,12 @@ public class TreasuryClient {
 			        ",record_date:lte:" + endDate +
 			        "&sort=-record_date";
 
-			TreasuryResponse response =
-			        restTemplate.getForObject(url, TreasuryResponse.class);
+			TreasuryResponse response = restTemplate.getForObject(url, TreasuryResponse.class);
 
 			return response != null ? response.data() : List.of();
 			
 		} catch (RestClientException ex) {
-			throw new IllegalStateException(
-					"Treasury API unavailable in local environment", ex);	
+			throw new IllegalStateException("Treasury API unavailable", ex);	
 			
 		}
     }
